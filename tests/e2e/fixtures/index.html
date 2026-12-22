@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HKA fixture</title>
+<style>body{font:16px system-ui;padding:24px} section{margin:16px 0}</style></head>
+<body>
+  <h1>Hot Key Anything fixture</h1>
+  <section>
+    <button class="counter-btn" type="button">Count</button>
+    clicks: <output id="count">0</output>
+  </section>
+  <section>
+    <label>Text field <input id="field" type="text"></label>
+  </section>
+  <section>
+    <!-- Re-rendered every 200 ms: nodes are replaced, handlers live on the list. -->
+    <ul id="list"></ul>
+    B clicks: <output id="b-count">0</output>
+  </section>
+  <p><a id="to-missing" href="missing.html">Go to a page without the counter</a></p>
+  <script>
+    const count = document.getElementById("count");
+    document.querySelector(".counter-btn").addEventListener("click", () => { count.textContent = +count.textContent + 1; });
+    const list = document.getElementById("list");
+    const bCount = document.getElementById("b-count");
+    let tick = 0;
+    function render() {
+      tick++;
+      list.innerHTML = ["A", "B", "C"].map((x) => `<li data-render="${tick}"><button type="button" data-testid="item-${x}">Item ${x}</button></li>`).join("");
+    }
+    render();
+    setInterval(render, 200);
+    list.addEventListener("click", (e) => {
+      if (e.target.closest('[data-testid="item-B"]')) bCount.textContent = +bCount.textContent + 1;
+    });
+  </script>
+</body>
+</html>
