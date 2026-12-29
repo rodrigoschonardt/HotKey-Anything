@@ -1,8 +1,9 @@
 import { comboFromEvent, comboLabel, detectMac, reservedReason, type Combo } from "../shared/keys";
 import { buildLocator, labelFor, type Locator } from "../shared/locator";
+import { labelList, matchBindings } from "../shared/match";
 import {
   addBinding,
-  findByCombo,
+  bindingsForCombo,
   getBindings,
   newBindingId,
   StorageFullError,
@@ -111,7 +112,7 @@ export class PickSession {
     this.block(e); // during capture/confirm, keys belong to us
     if (e.repeat) return;
     if (this.stage === "confirm" && (e.code === "Enter" || e.code === "NumpadEnter")) {
-      void this.save(false);
+      void this.save();
       return;
     }
     if (this.stage === "capture" || this.stage === "confirm" || this.stage === "conflict") {
@@ -154,28 +155,34 @@ export class PickSession {
     }
     this.combo = combo;
     const label = escapeHtml(comboLabel(combo, this.mac));
-    const existing = findByCombo(await getBindings(this.deps.hostname), combo);
+    const existing = bindingsForCombo(await getBindings(this.deps.hostname), combo);
     if (!this.active) return;
-    if (existing) {
+    // Weak matches don't count: the element being bound would win over them.
+    const onPage = matchBindings(existing, this.win.document)
+      .filter((m) => m.confirmed)
+      .map((m) => m.binding);
+    if (onPage.length) {
       this.stage = "conflict";
       this.deps.overlay.prompt({
-        title: `<kbd>${label}</kbd> is already in use on this site`,
-        message: `It currently clicks “${escapeHtml(existing.label)}”. Replace it, or press another combination.`,
+        title: `<kbd>${label}</kbd> is already in use on this page`,
+        message: `It already clicks ${escapeHtml(labelList(onPage))} on this page. If you keep both, pressing it here clicks neither while both are on the page.`,
         tone: "error",
         buttons: [
           { label: "Choose another", onClick: () => this.backToCapture() },
-          { label: "Replace", primary: true, onClick: () => void this.save(true) },
+          { label: "Keep both", onClick: () => void this.save() },
+          { label: "Replace", primary: true, onClick: () => void this.save(onPage.map((b) => b.id)) },
         ],
       });
       return;
     }
     this.stage = "confirm";
+    const elsewhere = existing.length ? `Also used for ${escapeHtml(labelList(existing))} elsewhere on this site. ` : "";
     this.deps.overlay.prompt({
       title: `Bind <kbd>${label}</kbd> to “${escapeHtml(this.label)}”?`,
-      message: "Press <kbd>Enter</kbd> to save, another combination to change it, or <kbd>Esc</kbd> to cancel.",
+      message: `${elsewhere}Press <kbd>Enter</kbd> to save, another combination to change it, or <kbd>Esc</kbd> to cancel.`,
       buttons: [
         { label: "Cancel", onClick: () => this.cancel() },
-        { label: "Save", primary: true, onClick: () => void this.save(false) },
+        { label: "Save", primary: true, onClick: () => void this.save() },
       ],
     });
   }
@@ -186,7 +193,7 @@ export class PickSession {
     this.promptCapture();
   }
 
-  private async save(replace: boolean): Promise<void> {
+  private async save(replaceIds: string[] = []): Promise<void> {
     if (!this.combo || !this.locator || this.stage === "saving") return;
     this.stage = "saving";
     const binding: Binding = {
@@ -197,7 +204,7 @@ export class PickSession {
       createdAt: Date.now(),
     };
     try {
-      await addBinding(this.deps.hostname, binding, { replace });
+      await addBinding(this.deps.hostname, binding, { replaceIds });
       this.deps.overlay.toast(`Saved: ${comboLabel(binding.combo, this.mac)} → “${binding.label}”`);
       this.end("saved");
     } catch (err) {

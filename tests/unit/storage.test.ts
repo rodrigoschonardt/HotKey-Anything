@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   addBinding,
+  bindingsForCombo,
   BindingNotFoundError,
   deleteBinding,
-  DuplicateComboError,
   getBindings,
   siteKey,
   StorageFullError,
@@ -36,22 +36,20 @@ describe("storage", () => {
     expect(await getBindings("other.org")).toEqual([]);
   });
 
-  it("rejects a duplicate combo on the same site", async () => {
+  it("stores several bindings with the same combo on one site", async () => {
     await addBinding("example.com", binding("a"));
-    await expect(addBinding("example.com", binding("b"))).rejects.toBeInstanceOf(DuplicateComboError);
-    expect((await getBindings("example.com")).map((b) => b.id)).toEqual(["a"]);
+    await addBinding("example.com", binding("b"));
+    await addBinding("example.com", binding("c", shiftL));
+    const all = await getBindings("example.com");
+    expect(all.map((b) => b.id)).toEqual(["a", "b", "c"]);
+    expect(bindingsForCombo(all, altN).map((b) => b.id)).toEqual(["a", "b"]);
   });
 
-  it("exposes the existing binding on duplicate errors", async () => {
+  it("replaces only the listed bindings", async () => {
     await addBinding("example.com", binding("a"));
-    const err = await addBinding("example.com", binding("b")).catch((e) => e);
-    expect(err.existing.id).toBe("a");
-  });
-
-  it("replaces the existing binding when asked", async () => {
-    await addBinding("example.com", binding("a"));
-    await addBinding("example.com", binding("b"), { replace: true });
-    expect((await getBindings("example.com")).map((b) => b.id)).toEqual(["b"]);
+    await addBinding("example.com", binding("b"));
+    await addBinding("example.com", binding("c"), { replaceIds: ["a"] });
+    expect((await getBindings("example.com")).map((b) => b.id)).toEqual(["b", "c"]);
   });
 
   it("allows the same combo on different sites", async () => {

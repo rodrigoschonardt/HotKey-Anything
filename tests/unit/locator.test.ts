@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildCssPath, buildLocator, isStateClass, labelFor, looksGenerated, resolveLocator } from "../../src/shared/locator";
+import { buildCssPath, buildLocator, isStateClass, labelFor, looksGenerated, matchLocator, resolveLocator } from "../../src/shared/locator";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -197,5 +197,32 @@ describe("locator robustness", () => {
     const loc = buildLocator(document.querySelector("button")!);
     expect(loc.dupIndex).toBeUndefined();
     expect(loc.dupCount).toBeUndefined();
+  });
+});
+
+describe("matchLocator", () => {
+  it("confirms a match by name", () => {
+    document.body.innerHTML = `<button>Next</button>`;
+    const loc = buildLocator($("button"));
+    document.body.innerHTML = `<p>x</p><div><button>Next</button><button>Back</button></div>`;
+    expect(matchLocator(loc, document)).toEqual({ el: $("button"), confirmed: true });
+  });
+
+  it("marks a path match with a different name as weak", () => {
+    document.body.innerHTML = `<button class="primary">Next</button>`;
+    const loc = buildLocator($("button"));
+    document.body.innerHTML = `<button class="primary">Buy</button>`;
+    expect(matchLocator(loc, document)).toEqual({ el: $("button"), confirmed: false });
+    expect(resolveLocator(loc, document)).toBe($("button"));
+  });
+
+  it("confirms a path match when the locator has no other clues", () => {
+    document.body.innerHTML = `<div class="icon"></div>`;
+    const loc = buildLocator($(".icon"));
+    expect(matchLocator(loc, document)).toEqual({ el: $(".icon"), confirmed: true });
+  });
+
+  it("returns null when nothing matches", () => {
+    expect(matchLocator({ tag: "button", cssPath: "#gone" }, document)).toBeNull();
   });
 });

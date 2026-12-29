@@ -153,6 +153,82 @@ describe("Activator", () => {
     expect(clicks).not.toHaveBeenCalled();
     expect(overlay.text()).toBe("Alt+N: element not found on this page");
   });
+
+  describe("shared combination", () => {
+    const altN = combo("KeyN", { alt: true });
+    const pressAltN = () => press(document.body, "KeyN", { altKey: true });
+    let likeClicks: ReturnType<typeof vi.fn<() => void>>;
+
+    const addLike = () => {
+      document.body.insertAdjacentHTML("beforeend", `<button id="like">Like</button>`);
+      likeClicks = vi.fn<() => void>();
+      document.getElementById("like")!.addEventListener("click", likeClicks);
+    };
+
+    it("clicks the only bound element on the page, whatever the binding order", async () => {
+      await startWith(bind("gone", altN, "#gone"), bind("next", altN, "#next"));
+      pressAltN();
+      expect(clicks).toHaveBeenCalledOnce();
+      expect(overlay.text()).toBe("");
+    });
+
+    it("clicks nothing and alerts when two bound elements are on the page", async () => {
+      addLike();
+      await startWith(bind("Next", altN, "#next"), bind("Like", altN, "#like"));
+      const pageKey = vi.fn();
+      document.addEventListener("keydown", pageKey);
+      const e = pressAltN();
+      document.removeEventListener("keydown", pageKey);
+      expect(clicks).not.toHaveBeenCalled();
+      expect(likeClicks).not.toHaveBeenCalled();
+      expect(overlay.text()).toContain("Alt+N: conflict on this page between “Next” and “Like”");
+      expect(e.defaultPrevented).toBe(true);
+      expect(pageKey).not.toHaveBeenCalled();
+    });
+
+    it("clicks once when both bindings lead to the same element", async () => {
+      await startWith(bind("one", altN, "#next"), bind("two", altN, "button#next"));
+      pressAltN();
+      expect(clicks).toHaveBeenCalledOnce();
+      expect(overlay.text()).toBe("");
+    });
+
+    it("ignores an unrelated element in another binding's position", async () => {
+      addLike();
+      const other = bind("Old", altN, "#like");
+      other.locator.text = "Old";
+      await startWith(other, bind("next", altN, "#next"));
+      pressAltN();
+      expect(clicks).toHaveBeenCalledOnce();
+      expect(likeClicks).not.toHaveBeenCalled();
+      expect(overlay.text()).toBe("");
+    });
+
+    it("shows a single not-found notice when neither element is on the page", async () => {
+      await startWith(bind("x", altN, "#gone"), bind("y", altN, "#gone-too"));
+      pressAltN();
+      expect(overlay.text()).toBe("Alt+N: element not found on this page");
+    });
+
+    it("works again once one of the conflicting bindings is deleted", async () => {
+      addLike();
+      await startWith(bind("Next", altN, "#next"), bind("Like", altN, "#like"));
+      await deleteBinding(HOST, "Like");
+      pressAltN();
+      expect(clicks).toHaveBeenCalledOnce();
+      expect(overlay.text()).toBe("");
+    });
+
+    it("does not alert while typing a plain key", async () => {
+      addLike();
+      await startWith(bind("Next", combo("KeyG"), "#next"), bind("Like", combo("KeyG"), "#like"));
+      const field = document.getElementById("text")!;
+      field.focus();
+      const e = press(field, "KeyG", { key: "g" });
+      expect(e.defaultPrevented).toBe(false);
+      expect(overlay.text()).toBe("");
+    });
+  });
 });
 
 describe("isEditable", () => {

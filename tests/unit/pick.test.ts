@@ -140,29 +140,69 @@ describe("key capture", () => {
     expect(await getBindings(HOST)).toEqual([]);
   });
 
-  it("on a duplicate combo offers Replace / Choose another", async () => {
-    const existing: Binding = { id: "old", combo: altN, label: "Other", locator: { tag: "a", cssPath: "#other" }, createdAt: 1 };
-    await addBinding(HOST, existing);
-    const done = pickNext();
-    await flush();
-    key("KeyN", { altKey: true });
-    await flush();
-    await flush();
-    expect(session.stage).toBe("conflict");
-    expect(overlay.text()).toContain("already in use");
-    expect(overlay.text()).toContain("“Other”");
+  describe("combination already used on the site", () => {
+    const existing = (id: string, label: string, cssPath: string): Binding => ({
+      id,
+      combo: altN,
+      label,
+      locator: { tag: "a", cssPath },
+      createdAt: 1,
+    });
+    const ids = async () => (await getBindings(HOST)).map((b) => b.id);
 
-    button("Choose another").click();
-    expect(session.stage).toBe("capture");
+    async function captureAltN() {
+      key("KeyN", { altKey: true });
+      await flush();
+      await flush();
+    }
 
-    key("KeyN", { altKey: true });
-    await flush();
-    await flush();
-    button("Replace").click();
-    await expect(done).resolves.toBe("saved");
-    const bindings = await getBindings(HOST);
-    expect(bindings).toHaveLength(1);
-    expect(bindings[0].label).toBe("Next");
+    it("notes a use elsewhere on the site and saves alongside it", async () => {
+      await addBinding(HOST, existing("far", "Far <b>", "#gone"));
+      const done = pickNext();
+      await flush();
+      await captureAltN();
+      expect(session.stage).toBe("confirm");
+      expect(overlay.text()).toContain("Also used for “Far <b>” elsewhere on this site.");
+      key("Enter");
+      await expect(done).resolves.toBe("saved");
+      expect((await getBindings(HOST)).map((b) => b.label)).toEqual(["Far <b>", "Next"]);
+    });
+
+    describe("on this page", () => {
+      let done: Promise<string>;
+      beforeEach(async () => {
+        await addBinding(HOST, existing("far", "Far", "#gone"));
+        await addBinding(HOST, existing("old", "Other", "#other"));
+        done = pickNext();
+        await flush();
+        await captureAltN();
+      });
+
+      it("warns, naming only the binding on this page", () => {
+        expect(session.stage).toBe("conflict");
+        expect(overlay.text()).toContain("It already clicks “Other” on this page");
+        expect(overlay.text()).not.toContain("Far");
+        expect(overlay.buttons().map((b) => b.textContent)).toEqual(["Choose another", "Keep both", "Replace"]);
+      });
+
+      it("Replace removes only the binding on this page", async () => {
+        button("Replace").click();
+        await expect(done).resolves.toBe("saved");
+        expect((await getBindings(HOST)).map((b) => b.label)).toEqual(["Far", "Next"]);
+      });
+
+      it("Keep both keeps every binding", async () => {
+        button("Keep both").click();
+        await expect(done).resolves.toBe("saved");
+        expect((await getBindings(HOST)).map((b) => b.label)).toEqual(["Far", "Other", "Next"]);
+      });
+
+      it("Choose another saves nothing and waits for a new combination", async () => {
+        button("Choose another").click();
+        expect(session.stage).toBe("capture");
+        expect(await ids()).toEqual(["far", "old"]);
+      });
+    });
   });
 
   it("shows the storage-full message and does not report success", async () => {
