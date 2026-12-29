@@ -6,9 +6,9 @@ A Chrome extension that lets you bind a key press to any element on a web page. 
 - **Per site.** A binding works on every page of the site (hostname) where you made it, and keeps working after reloads and restarts. Elements on different pages can share a combination.
 - **Click.** Pressing the combination clicks the element the way a mouse click would.
 
-## Install (unpacked)
+## Install
 
-Requirements: Node.js 20+ and npm.
+Download the `.zip` from the latest [release](https://github.com/rodrigoschonardt/HotKey-Anything/releases) and unzip it into a folder you will keep, because Chrome loads the extension from there. Or build it yourself (Node.js 20+ and npm):
 
 ```bash
 git clone <this repo> hotkey-anything
@@ -19,7 +19,7 @@ npm run build
 
 1. Open `chrome://extensions`.
 2. Turn on **Developer mode** (top right).
-3. Click **Load unpacked** and select the `dist/` folder.
+3. Click **Load unpacked** and select the unzipped folder (or `dist/` if you built it).
 4. Pin **Hot Key Anything** to the toolbar if you like.
 
 Tabs that were open before installing need a reload before hotkeys work in them.
@@ -94,6 +94,17 @@ npm run e2e        # builds, then runs Playwright tests with the extension loade
 ```
 
 The first e2e run needs a browser: `npx playwright install chromium`.
+
+### Release
+
+On an up-to-date `main` with no uncommitted changes:
+
+```bash
+npm version minor             # or patch / major: updates the version, commits and tags it
+git push --follow-tags
+```
+
+The `v*` tag starts the Release workflow, which checks and builds the extension and publishes the `.zip` as a GitHub release. The tag must match the version in `package.json`.
 
 Layout:
 
