@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { buildCssPath, buildLocator, isStateClass, labelFor, looksGenerated, matchLocator, resolveLocator } from "../../src/shared/locator";
+import { buildCssPath, buildLocator, copiesOf, isStateClass, labelFor, looksGenerated, matchLocator, resolveLocator, type Locator } from "../../src/shared/locator";
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -224,5 +224,79 @@ describe("matchLocator", () => {
 
   it("returns null when nothing matches", () => {
     expect(matchLocator({ tag: "button", cssPath: "#gone" }, document)).toBeNull();
+  });
+});
+
+describe("copiesOf", () => {
+  const all = (sel: string) => Array.from(document.querySelectorAll(sel));
+
+  it("finds copies by test id, even when their names differ", () => {
+    document.body.innerHTML = `<button data-testid="like">Like (5)</button><button data-testid="like">Like (6)</button><a data-testid="like">x</a>`;
+    expect(copiesOf(buildLocator($("button")), document)).toEqual(all("button"));
+  });
+
+  it("finds copies by role and name, but not elements with another name", () => {
+    document.body.innerHTML = `<p><button aria-label="Like">1</button></p><p><button aria-label="Like">2</button><button>Share</button></p>`;
+    expect(copiesOf(buildLocator($("button")), document)).toEqual(all('[aria-label="Like"]'));
+  });
+
+  it("finds copies by text", () => {
+    document.body.innerHTML = `<p><span>Like</span></p><p><span>Like</span><span>Share</span></p>`;
+    expect(copiesOf(buildLocator($("span")), document)).toEqual([all("span")[0], all("span")[1]]);
+  });
+
+  const row = `<li><button><svg></svg></button><button class="del"><svg></svg></button></li>`;
+  it.each([".del", ".del svg"])("matches unnamed icons by their place in the component (%s)", (sel) => {
+    document.body.innerHTML = `<ul>${row.repeat(3)}</ul>`;
+    const loc = buildLocator(all(sel)[2]);
+    expect(copiesOf(loc, document)).toEqual(all(sel));
+  });
+
+  it("keeps the position of unnamed buttons without classes", () => {
+    document.body.innerHTML = `<ul>${"<li><button><svg></svg></button><button><svg></svg></button></li>".repeat(3)}</ul>`;
+    expect(copiesOf(buildLocator(all("button")[3]), document)).toEqual([1, 3, 5].map((i) => all("button")[i]));
+    expect(copiesOf(buildLocator(all("svg")[3]), document)).toEqual([1, 3, 5].map((i) => all("svg")[i]));
+  });
+
+  it("does not take a named element for a copy of an unnamed one", () => {
+    document.body.innerHTML = `<ul><li><button></button></li><li><button></button></li><li><button>Buy</button></li></ul>`;
+    expect(copiesOf(buildLocator($("button")), document)).toEqual(all("button").slice(0, 2));
+  });
+
+  it("ignores hidden copies and returns nothing for a unique element", () => {
+    document.body.innerHTML = `<button>Like</button><button hidden>Like</button><button>Share</button>`;
+    expect(copiesOf(buildLocator(all("button")[0]), document)).toEqual([]);
+    expect(copiesOf(buildLocator(all("button")[2]), document)).toEqual([]);
+  });
+});
+
+describe("copiesOf with tooltips that remove the title while hovered (reported case)", () => {
+  // As saved by the extension: the title was gone at pick time, so there is no name.
+  const saved: Locator = {
+    tag: "button",
+    role: "button",
+    cssPath: "#ySBQzg > div.sa-toolbar:nth-of-type(1) > button.sa_pre_icon.sa-tooltip:nth-of-type(4)",
+    structuralPath:
+      "tr:nth-of-type(9) > td > div.sa_smart_format.sa_input > div.sa_field > div.sa_field__center > div.editor > div.sa-toolbar:nth-of-type(1) > button.sa_pre_icon.sa-tooltip:nth-of-type(4)",
+  };
+  const tools = [["bold", "Negrito"], ["italic", "Itálico"], ["underline", "Sublinhado"], ["pre", "Realce"], ["topic", "Tópico"]];
+  const field = (id: string) => `<div class="sa_smart_format sa_input sa_input__simple"><div class="sa_field"><div class="sa_field__center"><div id="${id}" class="editor">
+    <div class="sa-toolbar">${tools.map(([c, t]) => `<button class="sa_${c}_icon sa-tooltip" title="${t}"><div style="display: none;"></div></button>`).join("")}</div>
+    <div class="sa-editor-content"><div class="sa-editor" contenteditable="true"><p>x</p></div></div></div></div></div></div>`;
+  const highlights = () => Array.from(document.querySelectorAll(".sa_pre_icon"));
+
+  it("finds the same button in every field, inside and outside the table", () => {
+    const rows = Array.from({ length: 9 }, (_, i) => `<tr><td>${i < 7 ? "" : field(`f${i}`)}</td></tr>`).join("");
+    document.body.innerHTML = `<table><tbody>${rows}</tbody></table><section>${field("other")}</section>`;
+    expect(highlights()).toHaveLength(3);
+    expect(copiesOf(saved, document)).toEqual(highlights());
+    expect(resolveLocator(saved, document)).toBe(highlights()[1]);
+  });
+
+  it("still rejects a button with visible text or an aria-label in the same place", () => {
+    const row = (attrs: string, text = "") => `<li><button ${attrs}>${text}</button></li>`;
+    document.body.innerHTML = `<ul>${row("")}${row('title="Edit"')}${row("", "Buy")}${row('aria-label="Share"')}</ul>`;
+    const all = Array.from(document.querySelectorAll("button"));
+    expect(copiesOf(buildLocator(all[0]), document)).toEqual(all.slice(0, 2));
   });
 });

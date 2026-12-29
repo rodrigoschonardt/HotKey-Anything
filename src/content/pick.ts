@@ -158,14 +158,13 @@ export class PickSession {
     const existing = bindingsForCombo(await getBindings(this.deps.hostname), combo);
     if (!this.active) return;
     // Weak matches don't count: the element being bound would win over them.
-    const onPage = matchBindings(existing, this.win.document)
-      .filter((m) => m.confirmed)
-      .map((m) => m.binding);
+    const confirmed = matchBindings(existing, this.win.document).filter((m) => m.confirmed);
+    const onPage = [...new Set(confirmed.map((m) => m.binding))];
     if (onPage.length) {
       this.stage = "conflict";
       this.deps.overlay.prompt({
         title: `<kbd>${label}</kbd> is already in use on this page`,
-        message: `It already clicks ${escapeHtml(labelList(onPage))} on this page. If you keep both, pressing it here clicks neither while both are on the page.`,
+        message: `It already clicks ${escapeHtml(labelList(onPage))} on this page. If you keep both, pressing it clicks the one closest to the cursor.`,
         tone: "error",
         buttons: [
           { label: "Choose another", onClick: () => this.backToCapture() },

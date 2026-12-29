@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Locator } from "../../src/shared/locator";
-import { labelList, matchBindings } from "../../src/shared/match";
+import { elementToShow, labelList, matchBindings } from "../../src/shared/match";
 import type { Binding } from "../../src/shared/storage";
 
 const combo = { code: "KeyN", ctrl: false, alt: true, shift: false, meta: false };
@@ -39,6 +39,38 @@ describe("matchBindings", () => {
 
   it("uses weak matches when nothing is confirmed", () => {
     expect(result(bind("weak", { text: "Old", cssPath: "#a" }))).toEqual([["weak", "a", false]]);
+  });
+});
+
+describe("copies", () => {
+  const exactness = (...bindings: Binding[]) => matchBindings(bindings, document).map((m) => [m.binding.id, m.el.id, m.exact]);
+  beforeEach(() => {
+    document.body.innerHTML = `<button id="a">Like</button><button id="b">Like</button><button id="c">Share</button>`;
+  });
+
+  it("returns the picked element and its copies, without repeats", () => {
+    expect(exactness(bind("like", { text: "Like", cssPath: "#b" }))).toEqual([
+      ["like", "b", true],
+      ["like", "a", false],
+    ]);
+  });
+
+  it("returns only copies when the picked one cannot be identified", () => {
+    expect(exactness(bind("like", { text: "Like" }))).toEqual([
+      ["like", "a", false],
+      ["like", "b", false],
+    ]);
+  });
+
+  it("prefers copies over another binding's weak match", () => {
+    const ids = exactness(bind("weak", { text: "Old", cssPath: "#c" }), bind("like", { text: "Like" })).map(([id]) => id);
+    expect(ids).toEqual(["like", "like"]);
+  });
+
+  it("shows the picked element, else the first copy, else nothing", () => {
+    expect(elementToShow(bind("like", { text: "Like", cssPath: "#b" }), document)?.id).toBe("b");
+    expect(elementToShow(bind("like", { text: "Like" }), document)?.id).toBe("a");
+    expect(elementToShow(bind("gone", { text: "Gone" }), document)).toBeNull();
   });
 });
 

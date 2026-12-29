@@ -41,20 +41,23 @@ The extension refuses:
 
 You can reuse a combination on the same site:
 - If its other element is not on the current page, the prompt says where else it is used and you save as usual.
-- If it already clicks an element on the current page, the extension warns you. **Replace** removes the binding on this page, **Keep both** saves the new one next to it, and **Choose another** lets you press a different combination.
+- If it already clicks an element on the current page, the extension warns you. **Replace** removes the binding on this page, **Keep both** saves the new one next to it (pressing the combination then clicks the one closest to the cursor), and **Choose another** lets you press a different combination.
 
 ### Use a hotkey
 
 Press the combination on any page of that site.
 - **Typing:** while the cursor is in a text field, single keys and `Shift+` combinations type normally. Only combinations with `Ctrl`, `Alt`/`⌥` or `⌘` fire there.
 - **Holding a key:** a held combination clicks once.
-- **Shared combinations:** when several elements use the same combination, the one on the current page is clicked. If two or more are on the page, nothing is clicked and an alert names them. Delete or re-pick one in the popup to fix it.
+- **Repeated components:** a hotkey works on every copy of its element, such as the Like button of each card. Copies have the same test id, name or text; icons without a name (a tooltip doesn't count) are matched by their place in the component. "Like (5)" and "Like (6)" are not copies.
+- **Shared combinations:** several elements of a site can use the same combination. Only those on the current page count.
+- **Closest to the cursor:** when several elements could be clicked, the one closest to the cursor in the page's structure is. The cursor is the text cursor while you type in a field or editor, and the mouse pointer otherwise.
+- **No clear closest:** if the cursor is outside every component, or two elements are equally close, the element you originally picked is clicked. If that doesn't settle it, nothing is clicked and an alert asks you to move the cursor closer to the one you want. When different hotkeys are in conflict, the alert names them.
 - **Missing element:** if the element is not on the current page, a short notice says so and nothing is clicked.
 
 ### Manage hotkeys
 
 Click the extension icon to see the current site's hotkeys:
-- **Show**, or hover over a row: highlights the element on the page, or marks the row "Not found on this page".
+- **Show**, or hover over a row: highlights the element on the page (or its first copy, if the one you picked can't be found), or marks the row "Not found on this page".
 - **Re-pick**: keeps the combination and lets you click a different element.
 - **Delete**: removes the hotkey right away.
 

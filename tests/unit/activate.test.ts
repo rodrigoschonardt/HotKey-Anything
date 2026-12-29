@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Activator, isEditable } from "../../src/content/activate";
+import { Activator } from "../../src/content/activate";
 import { clickElement } from "../../src/content/click";
+import { isEditable } from "../../src/content/editable";
 import { Overlay } from "../../src/content/overlay";
 import { addBinding, deleteBinding, type Binding } from "../../src/shared/storage";
 import { installFakeChrome } from "./helpers/fakeChrome";
@@ -228,6 +229,118 @@ describe("Activator", () => {
       expect(e.defaultPrevented).toBe(false);
       expect(overlay.text()).toBe("");
     });
+  });
+});
+
+describe("closest to the cursor", () => {
+  const altL = combo("KeyL", { alt: true });
+  const pressAltL = () => press(document.body, "KeyL", { altKey: true });
+  const like = (cssPath: string): Binding => {
+    const b = bind("Like", altL, cssPath);
+    b.locator = { tag: "button", cssPath, text: "Like" };
+    return b;
+  };
+  let clicked: string[];
+  let under: Element | null;
+
+  const pointAt = (id: string) => {
+    under = document.getElementById(id);
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 5, clientY: 5 }));
+  };
+
+  beforeEach(() => {
+    const card = (n: number) => `<div id="card${n}"><input id="text${n}"><p id="p${n}">x</p><button id="like${n}">Like</button></div>`;
+    document.body.innerHTML = `<main id="main">${[1, 2, 3].map(card).join("")}</main>
+      <aside><p id="side">x</p><div><button id="new">New</button></div></aside>`;
+    clicked = [];
+    document.body.addEventListener("click", recordClick);
+    under = null;
+    document.elementFromPoint = () => under; // jsdom has no layout
+  });
+  const recordClick = (e: Event) => clicked.push((e.target as Element).id);
+  afterEach(() => {
+    document.body.removeEventListener("click", recordClick);
+    Reflect.deleteProperty(document, "elementFromPoint");
+  });
+
+  it("clicks the copy in the card under the mouse", async () => {
+    await startWith(like("#like1"));
+    pointAt("p3");
+    pressAltL();
+    expect(clicked).toEqual(["like3"]);
+    expect(overlay.text()).toBe("");
+  });
+
+  it("looks up what is under the mouse when the key is pressed", async () => {
+    await startWith(like("#like1"));
+    pointAt("p3");
+    under = document.getElementById("p2"); // page scrolled, mouse still
+    pressAltL();
+    expect(clicked).toEqual(["like2"]);
+  });
+
+  it("clicks the copy where the user is typing, not under the mouse", async () => {
+    await startWith(like("#like1"));
+    pointAt("p3");
+    const field = document.getElementById("text2")!;
+    field.focus();
+    press(field, "KeyL", { altKey: true });
+    expect(clicked).toEqual(["like2"]);
+  });
+
+  it("settles a shared combination by the cursor", async () => {
+    await startWith(like("#like1"), bind("New", altL, "#new"));
+    pointAt("side");
+    pressAltL();
+    pointAt("p1");
+    pressAltL();
+    expect(clicked).toEqual(["new", "like1"]);
+    expect(overlay.text()).toBe("");
+  });
+
+  it.each(["main", "side"])("clicks the picked element when the cursor gives no answer (%s)", async (id) => {
+    await startWith(like("#like2"));
+    pointAt(id);
+    pressAltL();
+    expect(clicked).toEqual(["like2"]);
+  });
+
+  it("forgets the mouse once it leaves the page", async () => {
+    await startWith(like("#like2"));
+    pointAt("p3");
+    document.documentElement.dispatchEvent(new Event("pointerleave"));
+    pressAltL();
+    expect(clicked).toEqual(["like2"]);
+  });
+
+  it("alerts when only copies are found and the cursor gives no answer", async () => {
+    await startWith(like("#gone"));
+    const e = pressAltL();
+    expect(clicked).toEqual([]);
+    expect(e.defaultPrevented).toBe(true);
+    expect(overlay.text()).toBe("Alt+L: several matches on this page. Move the cursor closer to the one you want.");
+  });
+
+  it("alerts naming each binding once when picked elements conflict", async () => {
+    await startWith(like("#like1"), bind("New", altL, "#new"));
+    pressAltL();
+    expect(clicked).toEqual([]);
+    expect(overlay.text()).toContain("conflict on this page between “Like” and “New”. Move the cursor closer");
+  });
+
+  it("tracks the mouse only while the site has bindings", async () => {
+    const add = vi.spyOn(window, "addEventListener");
+    const remove = vi.spyOn(window, "removeEventListener");
+    const pointerCalls = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([type]) => type === "pointermove");
+    await activator.start();
+    expect(pointerCalls(add)).toHaveLength(0);
+    await addBinding(HOST, like("#like1"));
+    expect(pointerCalls(add)).toHaveLength(1);
+    activator.stop();
+    expect(pointerCalls(remove)).toHaveLength(1);
+    expect(pointerCalls(remove)[0][1]).toBe(pointerCalls(add)[0][1]);
+    add.mockRestore();
+    remove.mockRestore();
   });
 });
 
