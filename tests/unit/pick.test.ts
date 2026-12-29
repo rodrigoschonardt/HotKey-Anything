@@ -168,6 +168,18 @@ describe("key capture", () => {
       expect((await getBindings(HOST)).map((b) => b.label)).toEqual(["Far <b>", "Next"]);
     });
 
+    it("warns once for a binding that has only copies on this page", async () => {
+      document.body.insertAdjacentHTML("beforeend", "<a>Copy</a><a>Copy</a>");
+      const copy = existing("copy", "Copy", "#gone");
+      copy.locator.text = "Copy";
+      await addBinding(HOST, copy);
+      void pickNext();
+      await flush();
+      await captureAltN();
+      expect(session.stage).toBe("conflict");
+      expect(overlay.text()).toContain("It already clicks “Copy” on this page.");
+    });
+
     describe("on this page", () => {
       let done: Promise<string>;
       beforeEach(async () => {
@@ -180,7 +192,7 @@ describe("key capture", () => {
 
       it("warns, naming only the binding on this page", () => {
         expect(session.stage).toBe("conflict");
-        expect(overlay.text()).toContain("It already clicks “Other” on this page");
+        expect(overlay.text()).toContain("It already clicks “Other” on this page. If you keep both, pressing it clicks the one closest to the cursor.");
         expect(overlay.text()).not.toContain("Far");
         expect(overlay.buttons().map((b) => b.textContent)).toEqual(["Choose another", "Keep both", "Replace"]);
       });

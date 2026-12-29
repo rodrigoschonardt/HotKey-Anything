@@ -1,5 +1,5 @@
 import { isContentMessage, type ContentMessage, type HighlightResponse, type PingResponse, type StartPickResponse } from "../shared/messages";
-import { resolveLocator } from "../shared/locator";
+import { elementToShow } from "../shared/match";
 import { getBindings } from "../shared/storage";
 import { Activator } from "./activate";
 import { Overlay } from "./overlay";
@@ -28,7 +28,7 @@ async function handle(msg: ContentMessage): Promise<PingResponse | StartPickResp
     }
     case "highlight": {
       const binding = (await getBindings(hostname)).find((b) => b.id === msg.id);
-      const el = binding ? resolveLocator(binding.locator) : null;
+      const el = binding ? elementToShow(binding) : null;
       if (!binding || !el) return { found: false };
       el.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
       // Let smooth scrolling settle before measuring for the highlight box.

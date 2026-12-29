@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HKA fixture: tooltips that remove the title</title>
+<style>button{width:28px;height:28px} .sa-editor{border:1px solid #ccc;min-height:40px;margin:4px 0}</style></head>
+<body>
+  <table><tbody id="rows"></tbody></table>
+  <section id="outside"></section>
+  <pre id="log"></pre>
+  <script>
+    // Like the reported site: the title moves into a custom tooltip while the button is hovered.
+    const tools = [["bold", "Negrito"], ["italic", "Itálico"], ["underline", "Sublinhado"], ["pre", "Realce"]];
+    const field = (name) => `<div class="sa_smart_format sa_input"><div class="sa_field"><div class="sa_field__center"><div id="y${name}" class="editor" data-name="${name}">
+      <div class="sa-toolbar">${tools.map(([c, t]) => `<button class="sa_${c}_icon sa-tooltip" data-command="${c}" title="${t}"><div style="display:none"></div></button>`).join("")}</div>
+      <div class="sa-editor-content"><div class="sa-editor" contenteditable="true"><p>text</p></div></div></div></div></div></div>`;
+    document.getElementById("rows").innerHTML = ["first", "second"].map((n) => `<tr><td>${field(n)}</td></tr>`).join("");
+    document.getElementById("outside").innerHTML = field("third");
+    document.querySelectorAll(".sa-tooltip").forEach((b) => {
+      let title;
+      b.addEventListener("mouseenter", () => { title = b.title; b.removeAttribute("title"); });
+      b.addEventListener("mouseleave", () => { b.title = title; });
+      b.addEventListener("click", () => { document.getElementById("log").textContent = `${b.dataset.command}@${b.closest(".editor").dataset.name}`; });
+    });
+  </script>
+</body>
+</html>

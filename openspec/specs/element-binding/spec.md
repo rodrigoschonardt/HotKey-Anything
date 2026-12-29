@@ -68,7 +68,7 @@ The extension SHALL allow the same key combination to be bound to more than one 
 - **THEN** the prompt says Alt+N is also used for "Next" elsewhere on the site, and both bindings are saved
 
 ### Requirement: Warn about conflicts on the current page
-When the captured combination already clicks an element on the current page, the extension SHALL warn the user before saving, naming the existing bindings in conflict, and SHALL offer to replace them, keep both, or choose another combination. It SHALL NOT overwrite a binding without the user choosing to replace it.
+When the captured combination already clicks an element on the current page, or a copy of a bound element, the extension SHALL warn the user before saving, naming the existing bindings in conflict, and SHALL offer to replace them, keep both, or choose another combination. The warning SHALL say that keeping both clicks the one closest to the cursor. It SHALL NOT overwrite a binding without the user choosing to replace it.
 
 #### Scenario: Warning shown
 - **WHEN** Alt+N is bound to "Next" on the current page and the user captures Alt+N for "Like" on the same page
@@ -110,7 +110,7 @@ When saving, the extension SHALL store enough description of the selected elemen
 
 #### Scenario: One of several identical elements with regenerated ids
 - **WHEN** the user binds the second of two identical toolbar buttons, and the page gives its containers new random ids on every load
-- **THEN** after a reload, pressing the bound combination clicks the second button
+- **THEN** after a reload, pressing the bound combination with the cursor outside both toolbars' components clicks the second button
 
 #### Scenario: Element picked while the page marks it as hovered
 - **WHEN** the page adds a temporary state class (such as `is-hover` or `active`) to the element while the user points at it during pick mode

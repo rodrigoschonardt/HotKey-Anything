@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>HKA fixture: repeated components</title>
+<style>body{margin:0;padding:24px;font:16px system-ui} .card{box-sizing:border-box;height:300px;border:1px solid #ccc} .comment{padding:12px;border:1px solid #ddd}</style></head>
+<body>
+  <pre id="log" style="position:fixed;right:8px;top:8px;margin:0"></pre>
+  <main>
+    <h1>Repeated components</h1>
+    <div class="comment" data-name="outer">
+      <p>Outer comment</p><button type="button">Reply</button>
+      <div class="replies">
+        <div class="comment" data-name="first"><p>First reply</p><button type="button">Reply</button></div>
+        <div class="comment" data-name="second"><p>Second reply</p><button type="button">Reply</button></div>
+      </div>
+    </div>
+    <div id="cards"></div>
+  </main>
+  <script>
+    document.getElementById("cards").innerHTML = [1, 2, 3, 4, 5]
+      .map((n) => `<article class="card" data-name="card${n}"><p>Card ${n}</p><div><button type="button">Like</button></div></article>`)
+      .join("");
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (b) document.getElementById("log").textContent = `${b.textContent}@${b.closest("[data-name]").dataset.name}`;
+    });
+  </script>
+</body>
+</html>

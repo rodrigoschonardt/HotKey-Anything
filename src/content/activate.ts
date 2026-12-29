@@ -2,40 +2,12 @@ import { comboFromEvent, comboLabel, detectMac, hasCommandModifier } from "../sh
 import { labelList, matchBindings } from "../shared/match";
 import { bindingsForCombo, getBindings, parseSiteItem, siteKey, type Binding } from "../shared/storage";
 import { clickElement } from "./click";
+import { closestTo, cursorElement, type Point } from "./closest";
+import { deepActiveElement, isEditable } from "./editable";
 import type { Overlay } from "./overlay";
 
-/** Longer than a normal toast: the conflict alert has more to read. */
-const CONFLICT_TOAST_MS = 5000;
-
-const NON_TEXT_INPUT_TYPES = new Set([
-  "button",
-  "submit",
-  "reset",
-  "checkbox",
-  "radio",
-  "range",
-  "color",
-  "file",
-  "image",
-  "hidden",
-]);
-
-/** True when key presses on this element are typing (text fields, selects, contenteditable). */
-export function isEditable(el: Element | null): boolean {
-  if (!el) return false;
-  const tag = el.tagName.toLowerCase();
-  if (tag === "textarea" || tag === "select") return true;
-  if (tag === "input") return !NON_TEXT_INPUT_TYPES.has(((el as HTMLInputElement).type || "text").toLowerCase());
-  if ((el as HTMLElement).isContentEditable) return true;
-  // jsdom lacks isContentEditable; also covers inherited contenteditable.
-  return !!el.closest('[contenteditable]:not([contenteditable="false"])');
-}
-
-function deepActiveElement(doc: Document): Element | null {
-  let el: Element | null = doc.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  return el;
-}
+/** Longer than a normal toast: these alerts have more to read. */
+const ALERT_TOAST_MS = 5000;
 
 export interface ActivatorDeps {
   hostname: string;
@@ -47,14 +19,15 @@ export interface ActivatorDeps {
 }
 
 /**
- * Listens for bound key combinations and clicks the bound element. When a combo
- * is shared, the one whose element is on the page is clicked; if there are
- * several, none is clicked and the user is alerted.
- * The keydown listener is registered only while the site has bindings.
+ * Listens for bound key combinations and clicks the bound element. When several
+ * elements qualify (copies in repeated components, or a shared combo), the one
+ * closest to the cursor is clicked, else the picked one, else the user is alerted.
+ * Listeners are registered only while the site has bindings.
  */
 export class Activator {
   bindings: Binding[] = [];
   private listening = false;
+  private pointer: Point | null = null;
   private readonly win: Window;
   private readonly mac: boolean;
   private readonly key: string;
@@ -83,9 +56,14 @@ export class Activator {
     this.bindings = bindings;
     if (bindings.length && !this.listening) {
       this.win.addEventListener("keydown", this.onKeyDown, true);
+      this.win.addEventListener("pointermove", this.onPointerMove, { capture: true, passive: true });
+      this.win.document.documentElement.addEventListener("pointerleave", this.onPointerLeave);
       this.listening = true;
     } else if (!bindings.length && this.listening) {
       this.win.removeEventListener("keydown", this.onKeyDown, true);
+      this.win.removeEventListener("pointermove", this.onPointerMove, { capture: true });
+      this.win.document.documentElement.removeEventListener("pointerleave", this.onPointerLeave);
+      this.pointer = null;
       this.listening = false;
     }
   }
@@ -93,6 +71,15 @@ export class Activator {
   private readonly onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
     if (areaName !== "sync" || !(this.key in changes)) return;
     this.setBindings(parseSiteItem(changes[this.key].newValue));
+  };
+
+  // Only the position is kept; what is under it is looked up on a key press, so scrolling is accounted for.
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    this.pointer = { x: e.clientX, y: e.clientY };
+  };
+
+  private readonly onPointerLeave = (): void => {
+    this.pointer = null;
   };
 
   private readonly onKeyDown = (e: KeyboardEvent): void => {
@@ -113,20 +100,32 @@ export class Activator {
     if (e.repeat) return; // held down: click once per press
 
     const matches = matchBindings(bindings, doc);
-    const elements = new Set(matches.map((m) => m.el));
+    const elements = [...new Set(matches.map((m) => m.el))];
     const label = comboLabel(combo, this.mac);
-    if (elements.size === 0) {
+    if (elements.length === 0) {
       this.deps.overlay.toast(`${label}: element not found on this page`);
       return;
     }
-    if (elements.size > 1) {
-      const names = labelList(matches.map((m) => m.binding));
-      this.deps.overlay.toast(
-        `${label}: conflict on this page between ${names}. Delete or re-pick one in the extension popup.`,
-        CONFLICT_TOAST_MS,
-      );
+
+    const closest = elements.length === 1 ? elements[0] : closestTo(cursorElement(doc, this.pointer), elements);
+    if (closest) {
+      clickElement(closest);
       return;
     }
-    clickElement(matches[0].el);
+
+    // The cursor doesn't settle it: use the picked element, if there is just one.
+    const exact = matches.filter((m) => m.exact);
+    const picked = new Set(exact.map((m) => m.el));
+    if (picked.size === 1) {
+      clickElement(exact[0].el);
+    } else if (picked.size > 1) {
+      const names = labelList(exact.map((m) => m.binding));
+      this.deps.overlay.toast(
+        `${label}: conflict on this page between ${names}. Move the cursor closer to the one you want, or delete or re-pick one in the extension popup.`,
+        ALERT_TOAST_MS,
+      );
+    } else {
+      this.deps.overlay.toast(`${label}: several matches on this page. Move the cursor closer to the one you want.`, ALERT_TOAST_MS);
+    }
   };
 }

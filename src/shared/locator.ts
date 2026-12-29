@@ -332,3 +332,55 @@ export function matchLocator(locator: Locator, doc: Document = document): Locato
 export function resolveLocator(locator: Locator, doc: Document = document): Element | null {
   return matchLocator(locator, doc)?.el ?? null;
 }
+
+/**
+ * The id-free path without the positions of its containers, so it matches the
+ * same place in every copy of a repeated component. Positions are kept from the
+ * button or link inward (or on the element itself), so neighbors stay distinct.
+ * Outer wrappers without a class (table cells, plain divs) are layout, not part of
+ * the component, so they are left out when something inside them has a class.
+ */
+function repeatedPath(loc: Locator): string | null {
+  const path = loc.structuralPath ?? loc.cssPath;
+  if (!path || path.startsWith("#")) return null;
+  const segments = path.split(" > ");
+  const control = segments.findIndex((s) => /^(button|a)(?![\w-])/.test(s));
+  const keepFrom = control < 0 ? segments.length - 1 : control;
+  const relaxed = segments.map((s, i) => (i < keepFrom ? s.replace(/:nth-of-type\(\d+\)$/, "") : s));
+  const component = relaxed.slice(0, keepFrom).findIndex((s) => s.includes("."));
+  return relaxed.slice(Math.max(component, 0)).join(" > ");
+}
+
+/**
+ * Whether an element in the same place has the described name, or lack of one.
+ * A tooltip title doesn't count as a different name: many pages remove it while
+ * the button is hovered, which is when it was picked.
+ */
+function sameName(loc: Locator, el: Element): boolean {
+  const name = accessibleNameOf(el);
+  if (name === loc.accessibleName) return true;
+  return !loc.accessibleName && name === normalizeText(el.getAttribute("title")).slice(0, MAX_NAME);
+}
+
+/**
+ * Visible copies of the described element, itself included, in document order.
+ * Empty when it is not repeated on the page.
+ */
+export function copiesOf(loc: Locator, doc: Document = document): Element[] {
+  const groups: Element[][] = [];
+  if (loc.testId && loc.testIdAttr) {
+    groups.push(queryAll(doc, attrSelector(loc.testIdAttr, loc.testId)).filter((el) => el.tagName.toLowerCase() === loc.tag));
+  }
+  if (loc.role && loc.accessibleName) groups.push(byRoleAndName(loc, doc));
+  if (loc.text) groups.push(byText(loc, doc));
+  if (!groups.length) {
+    const path = repeatedPath(loc);
+    const same = (el: Element) => roleOf(el) === loc.role && sameName(loc, el) && !elementText(el);
+    if (path) groups.push(queryAll(doc, path).filter(same));
+  }
+  for (const group of groups) {
+    const visible = group.filter(isVisible);
+    if (visible.length > 1) return visible;
+  }
+  return [];
+}
