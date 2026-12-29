@@ -25,13 +25,6 @@ export class StorageFullError extends Error {
   }
 }
 
-export class DuplicateComboError extends Error {
-  constructor(public readonly existing: Binding) {
-    super("This key combination is already in use on this site.");
-    this.name = "DuplicateComboError";
-  }
-}
-
 export class BindingNotFoundError extends Error {
   constructor(id: string) {
     super(`No binding with id ${id}.`);
@@ -84,8 +77,9 @@ async function writeBindings(hostname: string, bindings: Binding[]): Promise<voi
   }
 }
 
-export function findByCombo(bindings: Binding[], combo: Combo): Binding | undefined {
-  return bindings.find((b) => comboEquals(b.combo, combo));
+/** All of the site's bindings for a combo; several elements may share one. */
+export function bindingsForCombo(bindings: Binding[], combo: Combo): Binding[] {
+  return bindings.filter((b) => comboEquals(b.combo, combo));
 }
 
 export function newBindingId(): string {
@@ -95,20 +89,17 @@ export function newBindingId(): string {
 }
 
 export interface AddOptions {
-  /** Replace an existing binding that uses the same combo instead of failing. */
-  replace?: boolean;
+  /** Ids of existing bindings to remove in the same write. */
+  replaceIds?: string[];
 }
 
 /**
- * Saves a new binding for the site.
- * @throws DuplicateComboError when the combo is taken and `replace` is not set.
+ * Saves a new binding for the site. Its combo may already be used by other bindings.
  * @throws StorageFullError when the storage quota is exceeded.
  */
-export async function addBinding(hostname: string, binding: Binding, opts: AddOptions = {}): Promise<void> {
+export async function addBinding(hostname: string, binding: Binding, { replaceIds = [] }: AddOptions = {}): Promise<void> {
   const bindings = await getBindings(hostname);
-  const existing = findByCombo(bindings, binding.combo);
-  if (existing && !opts.replace) throw new DuplicateComboError(existing);
-  const next = bindings.filter((b) => !comboEquals(b.combo, binding.combo));
+  const next = bindings.filter((b) => !replaceIds.includes(b.id));
   next.push(binding);
   await writeBindings(hostname, next);
 }

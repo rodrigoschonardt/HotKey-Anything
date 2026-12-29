@@ -3,7 +3,7 @@
 A Chrome extension that lets you bind a key press to any element on a web page. Press the key and the element is clicked.
 
 - **Pick, then press.** Choose an element on the page, then press the key combination you want.
-- **Per site.** A binding works on every page of the site (hostname) where you made it, and keeps working after reloads and restarts.
+- **Per site.** A binding works on every page of the site (hostname) where you made it, and keeps working after reloads and restarts. Elements on different pages can share a combination.
 - **Click.** Pressing the combination clicks the element the way a mouse click would.
 
 ## Install (unpacked)
@@ -38,13 +38,17 @@ Press **Esc** at any step to cancel without saving.
 The extension refuses:
 - `Esc`, `Tab` and `Enter`.
 - Combinations Chrome keeps for itself, such as `Ctrl+T`, `Ctrl+W`, `Ctrl+N`, `Ctrl+Shift+T` and their `⌘` versions on macOS.
-- A combination already bound on the same site. In that case you can **Replace** the old binding or **Choose another** combination.
+
+You can reuse a combination on the same site:
+- If its other element is not on the current page, the prompt says where else it is used and you save as usual.
+- If it already clicks an element on the current page, the extension warns you. **Replace** removes the binding on this page, **Keep both** saves the new one next to it, and **Choose another** lets you press a different combination.
 
 ### Use a hotkey
 
 Press the combination on any page of that site.
 - **Typing:** while the cursor is in a text field, single keys and `Shift+` combinations type normally. Only combinations with `Ctrl`, `Alt`/`⌥` or `⌘` fire there.
 - **Holding a key:** a held combination clicks once.
+- **Shared combinations:** when several elements use the same combination, the one on the current page is clicked. If two or more are on the page, nothing is clicked and an alert names them. Delete or re-pick one in the popup to fix it.
 - **Missing element:** if the element is not on the current page, a short notice says so and nothing is clicked.
 
 ### Manage hotkeys

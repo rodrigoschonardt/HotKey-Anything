@@ -301,13 +301,34 @@ const STRATEGIES: Strategy[] = [
   },
 ];
 
+export interface LocatorMatch {
+  el: Element;
+  /** False when the element was found by position only and agrees with none of the recorded id, test id, name or text. */
+  confirmed: boolean;
+}
+
+function agreesWithClues(loc: Locator, el: Element): boolean {
+  const checks: boolean[] = [];
+  if (loc.id) checks.push(el.id === loc.id);
+  if (loc.testId && loc.testIdAttr) checks.push(el.getAttribute(loc.testIdAttr) === loc.testId);
+  if (loc.role && loc.accessibleName) checks.push(roleOf(el) === loc.role && accessibleNameOf(el) === loc.accessibleName);
+  if (loc.text) checks.push(elementText(el) === loc.text);
+  // With no clues recorded there is nothing to contradict the match.
+  return checks.length === 0 || checks.includes(true);
+}
+
 /** Finds the element a locator describes, or null if no strategy yields exactly one visible match. */
-export function resolveLocator(locator: Locator, doc: Document = document): Element | null {
+export function matchLocator(locator: Locator, doc: Document = document): LocatorMatch | null {
   for (const strategy of STRATEGIES) {
     const candidates = strategy(locator, doc);
     if (!candidates) continue;
     const visible = candidates.filter(isVisible);
-    if (visible.length === 1) return visible[0];
+    if (visible.length === 1) return { el: visible[0], confirmed: agreesWithClues(locator, visible[0]) };
   }
   return null;
+}
+
+/** Like matchLocator, for callers that only need the element. */
+export function resolveLocator(locator: Locator, doc: Document = document): Element | null {
+  return matchLocator(locator, doc)?.el ?? null;
 }

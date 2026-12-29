@@ -1,8 +1,11 @@
 import { comboFromEvent, comboLabel, detectMac, hasCommandModifier } from "../shared/keys";
-import { resolveLocator } from "../shared/locator";
-import { findByCombo, getBindings, parseSiteItem, siteKey, type Binding } from "../shared/storage";
+import { labelList, matchBindings } from "../shared/match";
+import { bindingsForCombo, getBindings, parseSiteItem, siteKey, type Binding } from "../shared/storage";
 import { clickElement } from "./click";
 import type { Overlay } from "./overlay";
+
+/** Longer than a normal toast: the conflict alert has more to read. */
+const CONFLICT_TOAST_MS = 5000;
 
 const NON_TEXT_INPUT_TYPES = new Set([
   "button",
@@ -44,7 +47,9 @@ export interface ActivatorDeps {
 }
 
 /**
- * Listens for bound key combinations and clicks the bound element.
+ * Listens for bound key combinations and clicks the bound element. When a combo
+ * is shared, the one whose element is on the page is clicked; if there are
+ * several, none is clicked and the user is alerted.
  * The keydown listener is registered only while the site has bindings.
  */
 export class Activator {
@@ -94,8 +99,8 @@ export class Activator {
     if (this.deps.isPicking()) return;
     const combo = comboFromEvent(e);
     if (!combo) return;
-    const binding = findByCombo(this.bindings, combo);
-    if (!binding) return;
+    const bindings = bindingsForCombo(this.bindings, combo);
+    if (!bindings.length) return;
 
     const doc = this.win.document;
     const focus = e.target instanceof Element && e.target !== doc.body ? e.target : deepActiveElement(doc);
@@ -107,11 +112,21 @@ export class Activator {
     e.stopImmediatePropagation();
     if (e.repeat) return; // held down: click once per press
 
-    const el = resolveLocator(binding.locator, doc);
-    if (!el) {
-      this.deps.overlay.toast(`${comboLabel(binding.combo, this.mac)}: element not found on this page`);
+    const matches = matchBindings(bindings, doc);
+    const elements = new Set(matches.map((m) => m.el));
+    const label = comboLabel(combo, this.mac);
+    if (elements.size === 0) {
+      this.deps.overlay.toast(`${label}: element not found on this page`);
       return;
     }
-    clickElement(el);
+    if (elements.size > 1) {
+      const names = labelList(matches.map((m) => m.binding));
+      this.deps.overlay.toast(
+        `${label}: conflict on this page between ${names}. Delete or re-pick one in the extension popup.`,
+        CONFLICT_TOAST_MS,
+      );
+      return;
+    }
+    clickElement(matches[0].el);
   };
 }
